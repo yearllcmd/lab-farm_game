@@ -7,6 +7,8 @@
 #include <wchar.h>
 #include <wctype.h>
 #include <locale.h>
+#include <time.h>
+#include "map.h"
 
 // windows.h только для Windows (русские буквы в консоли)
 #ifdef _WIN32
@@ -57,6 +59,7 @@ enum Menu {
     MENU_SEARCH,
     MENU_DIARY,
     MENU_ENCYCLOPEDIA,
+    MENU_ADVENTURE,
     MENU_COUNT // сколько всего пунктов
 };
 
@@ -72,7 +75,7 @@ const char *DEFAULT_ITEM_NAMES[MAX_ITEMS] = {
 // ===== ввод =====
 
 // читает строку с клавиатуры, возвращает 0 если строка слишком длинная
-int read_line(char line[], int size)
+int try_read_line(char line[], int size)
 {
 #ifdef _WIN32
     // в консоли Windows читаем через ReadConsoleW, иначе русские буквы ломаются
@@ -82,14 +85,14 @@ int read_line(char line[], int size)
         wchar_t wide[LINE_SIZE];
         DWORD count;
         if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL)) {
-            exit(0);
+            return -1;
         }
         wide[count] = L'\0';
         // нет Enter - строка не влезла, дочитываем остаток
         if (wcschr(wide, L'\n') == NULL) {
             do {
                 if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL)) {
-                    exit(0);
+                    return -1;
                 }
                 wide[count] = L'\0';
             } while (wcschr(wide, L'\n') == NULL);
@@ -100,7 +103,7 @@ int read_line(char line[], int size)
     }
 #endif
     if (fgets(line, size, stdin) == NULL) {
-        exit(0);
+        return -1;
     }
     // нет Enter - строка не влезла, дочитываем остаток
     if (strchr(line, '\n') == NULL && !feof(stdin)) {
@@ -111,6 +114,15 @@ int read_line(char line[], int size)
     }
     line[strcspn(line, "\r\n")] = '\0';
     return 1;
+}
+
+int read_line(char line[], int size)
+{
+    int status = try_read_line(line, size);
+    if (status < 0) {
+        exit(0);
+    }
+    return status;
 }
 
 // ввод числа с защитой от дурака
@@ -380,7 +392,8 @@ void print_menu(const char name[])
            "[6] Очистка от мусора\n"
            "[7] Поиск предмета в рюкзаке по названию\n"
            "[8] Записать состояние в дневник фермера\n"
-           "[9] Расшифровать старые записи (поиск по энциклопедии)\n");
+           "[9] Расшифровать старые записи (поиск по энциклопедии)\n"
+           "[10] Отправиться в приключение\n");
 }
 
 void print_time(int day, int hour)
@@ -546,6 +559,66 @@ void menu_search_encyclopedia(void)
 }
 
 // главная функция, отсюда стартует программа
+// Поход продолжается, пока фермер не вернётся домой.
+static void menu_adventure(void)
+{
+    struct Map map = {0};
+    if (!map_generate(&map, 1)) {
+        puts("Не удалось создать карту.");
+        return;
+    }
+    int x = map.start_x;
+    int y = map.start_y;
+
+    for (;;) {
+        printf("\nПодземелье, этаж %d\n", map.depth);
+        map_print(&map, x, y);
+        printf("W/A/S/D — шаг, Q — домой с лестницы U: ");
+        char line[LINE_SIZE];
+        int status = try_read_line(line, LINE_SIZE);
+        if (status < 0) {
+            break;
+        }
+        enum Direction direction = status ? parse_direction(line) : DIR_NONE;
+
+        if (direction == DIR_QUIT) {
+            if (map.cells[y][x] == TILE_UP) {
+                puts("Фермер вернулся домой.");
+                break;
+            }
+            puts("Чтобы уйти домой, встаньте на лестницу U.");
+            continue;
+        }
+        if (direction == DIR_NONE) {
+            puts("Введите одну клавишу: W, A, S, D или Q.");
+            continue;
+        }
+
+        int new_x = x;
+        int new_y = y;
+        map_target(direction, &new_x, &new_y);
+        if (!map_can_enter(&map, new_x, new_y)) {
+            puts("На пути препятствие.");
+            continue;
+        }
+        if (map.cells[new_y][new_x] == TILE_DOWN) {
+            struct Map next = {0};
+            if (!map_generate(&next, map.depth + 1)) {
+                puts("Не удалось создать новый этаж.");
+                continue;
+            }
+            map_clear(&map);
+            map = next;
+            x = map.start_x;
+            y = map.start_y;
+        } else {
+            x = new_x;
+            y = new_y;
+        }
+    }
+    map_clear(&map);
+}
+
 int main(void)
 {
     // русские буквы в консоли
@@ -554,6 +627,7 @@ int main(void)
 #else
     setlocale(LC_ALL, "");
 #endif
+    srand((unsigned)time(NULL));
 
     // имя фермера (+1 место под '\0')
     char farmer_name[MAX_FARMER_NAME + 1];
@@ -616,6 +690,9 @@ int main(void)
             break;
         case MENU_ENCYCLOPEDIA:
             menu_search_encyclopedia();
+            break;
+        case MENU_ADVENTURE:
+            menu_adventure();
             break;
         // на всякий случай
         default:

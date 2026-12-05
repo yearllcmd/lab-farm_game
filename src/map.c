@@ -1,4 +1,6 @@
 #include "map.h"
+#include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 #define MIN_MAP_SIZE 5
@@ -26,6 +28,52 @@ int map_allocate(struct Map *map, int width, int height)
         map->height++;
     }
     return 1;
+}
+
+enum Direction parse_direction(const char line[])
+{
+    if (line[0] == '\0' || line[1] != '\0') {
+        return DIR_NONE;
+    }
+
+    switch (tolower((unsigned char)line[0])) {
+    case 'w': return DIR_UP;
+    case 'a': return DIR_LEFT;
+    case 's': return DIR_DOWN;
+    case 'd': return DIR_RIGHT;
+    case 'q': return DIR_QUIT;
+    default: return DIR_NONE;
+    }
+}
+
+void map_target(enum Direction direction, int *x, int *y)
+{
+    switch (direction) {
+    case DIR_UP:    (*y)--; break;
+    case DIR_LEFT:  (*x)--; break;
+    case DIR_DOWN:  (*y)++; break;
+    case DIR_RIGHT: (*x)++; break;
+    default: break;
+    }
+}
+
+int map_can_enter(const struct Map *map, int x, int y)
+{
+    if (x < 0 || y < 0 || x >= map->width || y >= map->height) {
+        return 0;
+    }
+    char tile = map->cells[y][x];
+    return tile != TILE_WALL && tile != TILE_TREE && tile != TILE_ROCK;
+}
+
+void map_print(const struct Map *map, int player_x, int player_y)
+{
+    for (int y = 0; y < map->height; y++) {
+        for (int x = 0; x < map->width; x++) {
+            putchar(x == player_x && y == player_y ? '@' : map->cells[y][x]);
+        }
+        putchar('\n');
+    }
 }
 
 void map_clear(struct Map *map)

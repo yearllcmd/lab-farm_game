@@ -10,6 +10,10 @@ enum Tile {
     TILE_DOWN = 'D'
 };
 
+enum Direction {
+    DIR_NONE, DIR_UP, DIR_LEFT, DIR_DOWN, DIR_RIGHT, DIR_QUIT
+};
+
 struct Map {
     char **cells;
     int width;
@@ -21,5 +25,9 @@ struct Map {
 int map_allocate(struct Map *map, int width, int height);
 void map_clear(struct Map *map);
 int map_generate(struct Map *map, int depth);
+enum Direction parse_direction(const char line[]);
+void map_target(enum Direction direction, int *x, int *y);
+int map_can_enter(const struct Map *map, int x, int y);
+void map_print(const struct Map *map, int player_x, int player_y);
 
 #endif
