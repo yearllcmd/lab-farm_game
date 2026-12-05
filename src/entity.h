@@ -14,10 +14,21 @@ struct Entity {
     int x, y;
     int hp, max_hp;
     int attack, defense;
+    int crit_chance, dodge_chance;
     int drop_item_id;
     int is_alive;
 };
 
+enum HitType {
+    HIT_NORMAL, HIT_DODGED, HIT_CRITICAL
+};
+
+struct Hit {
+    enum HitType type;
+    int damage;
+};
+
+struct Hit entity_roll_hit(int attack, int defense, int crit_chance, int dodge_chance);
 struct Entity *entities_create(struct Map *map, int *count);
 struct Entity *entity_at(struct Entity entities[], int count, int x, int y);
 void entities_destroy(struct Entity entities[]);

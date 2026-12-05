@@ -18,6 +18,9 @@
 #define HEAL_STAMINA 10
 #define MONSTER_REWARD 8
 #define TROPHY_CHANCE 35
+#define MONSTER_CRIT_CHANCE 15
+#define MONSTER_DODGE_CHANCE 10
+#define CRIT_MULTIPLIER 2
 
 static int scale_stat(int base, int depth)
 {
@@ -48,6 +51,8 @@ static void init_entity(struct Entity *entity, enum EntityType type, int depth)
         entity->hp = scale_stat(MONSTER_HP, depth);
         entity->attack = scale_stat(MONSTER_ATTACK, depth);
         entity->defense = scale_stat(MONSTER_DEFENSE, depth);
+        entity->crit_chance = MONSTER_CRIT_CHANCE;
+        entity->dodge_chance = MONSTER_DODGE_CHANCE;
         entity->drop_item_id = TROPHY_ID;
         break;
     default:
@@ -130,19 +135,47 @@ void entities_destroy(struct Entity entities[])
     }
 }
 
+struct Hit entity_roll_hit(int attack, int defense, int crit_chance, int dodge_chance)
+{
+    // Если цель увернулась, крит уже не проверяем.
+    if (rand() % PERCENT < dodge_chance) {
+        return (struct Hit){HIT_DODGED, 0};
+    }
+
+    int damage = attack - defense / 2;
+    if (damage < 1) {
+        damage = 1;
+    }
+    if (rand() % PERCENT < crit_chance) {
+        return (struct Hit){HIT_CRITICAL, damage * CRIT_MULTIPLIER};
+    }
+    return (struct Hit){HIT_NORMAL, damage};
+}
+
+static const char *hit_note(struct Hit hit)
+{
+    switch (hit.type) {
+    case HIT_DODGED: return " (цель уклонилась, промах)";
+    case HIT_CRITICAL: return " (критический удар)";
+    default: return "";
+    }
+}
+
 int entity_mine(struct Player *player, struct Entity *entity,
                 const char item_name[], char event[LINE_SIZE])
 {
-    entity->hp -= player->attack;
+    struct Hit hit = entity_roll_hit(player->attack, entity->defense,
+                                    player->crit_chance, entity->dodge_chance);
+    entity->hp -= hit.damage;
     if (entity->hp > 0) {
-        snprintf(event, LINE_SIZE, "%s: урон %d, осталось прочности %d.",
-                 item_name, player->attack, entity->hp);
+        snprintf(event, LINE_SIZE, "%s: урон %d%s, осталось прочности %d.",
+                 item_name, hit.damage, hit_note(hit), entity->hp);
         return 0;
     }
 
     entity->is_alive = 0;
     int stored = player_store_item(player, entity->drop_item_id);
-    snprintf(event, LINE_SIZE, "%s: урон %d. %s", item_name, player->attack,
+    snprintf(event, LINE_SIZE, "%s: урон %d%s. %s", item_name, hit.damage, hit_note(hit),
              stored ? "Ресурс положен в рюкзак." : "Рюкзак полон!");
     return 1;
 }
@@ -160,17 +193,12 @@ void entity_collect_healing(struct Player *player, struct Entity *entity,
              player->hp - old_hp, player->stamina - old_stamina);
 }
 
-static int attack_damage(int attack, int defense)
-{
-    int damage = attack - defense / 2;
-    return damage > 0 ? damage : 1;
-}
-
 int entity_fight(struct Player *player, struct Entity *monster, int depth,
                  const char trophy_name[], char event[LINE_SIZE])
 {
-    int dealt = attack_damage(player->attack, monster->defense);
-    monster->hp -= dealt;
+    struct Hit dealt = entity_roll_hit(player->attack, monster->defense,
+                                      player->crit_chance, monster->dodge_chance);
+    monster->hp -= dealt.damage;
     if (monster->hp <= 0) {
         monster->is_alive = 0;
         int gold = MONSTER_REWARD * depth;
@@ -179,15 +207,16 @@ int entity_fight(struct Player *player, struct Entity *monster, int depth,
         if (rand() % PERCENT < TROPHY_CHANCE) {
             trophy = player_store_item(player, monster->drop_item_id) ? trophy_name : "Рюкзак полон!";
         }
-        snprintf(event, LINE_SIZE, "Урон монстру: %d. Победа! +%d золотых. Трофей: %s",
-                 dealt, gold, trophy);
+        snprintf(event, LINE_SIZE, "Урон монстру: %d%s. Победа! +%d золотых. Трофей: %s",
+                 dealt.damage, hit_note(dealt), gold, trophy);
         return 1;
     }
 
     // Монстр отвечает одним ударом, если ещё жив.
-    int received = attack_damage(monster->attack, player->defense);
-    player->hp = player->hp > received ? player->hp - received : 0;
-    snprintf(event, LINE_SIZE, "Урон монстру: %d, осталось HP: %d. Урон фермеру: %d.",
-             dealt, monster->hp, received);
+    struct Hit received = entity_roll_hit(monster->attack, player->defense,
+                                          monster->crit_chance, player->dodge_chance);
+    player->hp = player->hp > received.damage ? player->hp - received.damage : 0;
+    snprintf(event, LINE_SIZE, "Урон монстру: %d%s, HP: %d. Урон фермеру: %d%s.",
+             dealt.damage, hit_note(dealt), monster->hp, received.damage, hit_note(received));
     return 0;
 }

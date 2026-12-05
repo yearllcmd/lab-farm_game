@@ -23,6 +23,7 @@ struct Player {
     int stamina, max_stamina;
     int gold;
     int attack, defense;
+    int crit_chance, dodge_chance;
     int x, y;
     int inventory[INVENTORY_SIZE];
     struct Equipment equipment[EQUIP_COUNT];

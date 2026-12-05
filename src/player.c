@@ -9,6 +9,8 @@
 #define BASE_STAMINA 50
 #define BASE_ATTACK 5
 #define BASE_DEFENSE 2
+#define BASE_CRIT_CHANCE 20
+#define BASE_DODGE_CHANCE 10
 
 struct Player *player_create(const char name[])
 {
@@ -22,6 +24,8 @@ struct Player *player_create(const char name[])
     player->max_stamina = player->stamina = BASE_STAMINA;
     player->attack = BASE_ATTACK;
     player->defense = BASE_DEFENSE;
+    player->crit_chance = BASE_CRIT_CHANCE;
+    player->dodge_chance = BASE_DODGE_CHANCE;
     const int starting_items[INVENTORY_SIZE] = {1, 7, 3, 7, 2, 9, 7, 0, 8, 9};
     memcpy(player->inventory, starting_items, sizeof starting_items);
     return player;
@@ -199,6 +203,7 @@ void player_print(const struct Player *player, int day, int hour,
            player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
     print_time(day, hour);
     printf("Атака: %d | Защита: %d\n", player->attack, player->defense);
+    printf("Крит: %d%% | Уклонение: %d%%\n", player->crit_chance, player->dodge_chance);
     print_inventory(player->inventory, names);
     print_equipment(player);
 }
