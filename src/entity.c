@@ -16,6 +16,8 @@
 #define TROPHY_ID 6
 #define HEAL_HP 15
 #define HEAL_STAMINA 10
+#define MONSTER_REWARD 8
+#define TROPHY_CHANCE 35
 
 static int scale_stat(int base, int depth)
 {
@@ -156,4 +158,36 @@ void entity_collect_healing(struct Player *player, struct Entity *entity,
     entity->is_alive = 0;
     snprintf(event, LINE_SIZE, "Лечебный куст: +%d HP, +%d выносливости.",
              player->hp - old_hp, player->stamina - old_stamina);
+}
+
+static int attack_damage(int attack, int defense)
+{
+    int damage = attack - defense / 2;
+    return damage > 0 ? damage : 1;
+}
+
+int entity_fight(struct Player *player, struct Entity *monster, int depth,
+                 const char trophy_name[], char event[LINE_SIZE])
+{
+    int dealt = attack_damage(player->attack, monster->defense);
+    monster->hp -= dealt;
+    if (monster->hp <= 0) {
+        monster->is_alive = 0;
+        int gold = MONSTER_REWARD * depth;
+        player->gold += gold;
+        const char *trophy = "Трофея нет.";
+        if (rand() % PERCENT < TROPHY_CHANCE) {
+            trophy = player_store_item(player, monster->drop_item_id) ? trophy_name : "Рюкзак полон!";
+        }
+        snprintf(event, LINE_SIZE, "Урон монстру: %d. Победа! +%d золотых. Трофей: %s",
+                 dealt, gold, trophy);
+        return 1;
+    }
+
+    // Монстр отвечает одним ударом, если ещё жив.
+    int received = attack_damage(monster->attack, player->defense);
+    player->hp = player->hp > received ? player->hp - received : 0;
+    snprintf(event, LINE_SIZE, "Урон монстру: %d, осталось HP: %d. Урон фермеру: %d.",
+             dealt, monster->hp, received);
+    return 0;
 }

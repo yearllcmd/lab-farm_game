@@ -98,12 +98,8 @@ static enum Direction read_direction(enum Direction slide, int *end_of_input)
 }
 
 static void interact(struct Player *player, struct Entity *entity,
-                     char item_names[][MAX_NAME_LEN], char event[LINE_SIZE])
+                     int depth, char item_names[][MAX_NAME_LEN], char event[LINE_SIZE])
 {
-    if (entity->type == ENT_MONSTER) {
-        snprintf(event, LINE_SIZE, "На пути монстр.");
-        return;
-    }
     player_spend_stamina(player, ACTION_COST);
     if (player->stamina == 0) {
         snprintf(event, LINE_SIZE, "Фермеру не хватило сил на действие.");
@@ -111,6 +107,8 @@ static void interact(struct Player *player, struct Entity *entity,
     }
     if (entity->type == ENT_HEAL) {
         entity_collect_healing(player, entity, event);
+    } else if (entity->type == ENT_MONSTER) {
+        entity_fight(player, entity, depth, item_names[entity->drop_item_id], event);
     } else {
         entity_mine(player, entity, item_names[entity->drop_item_id], event);
     }
@@ -164,7 +162,7 @@ void adventure_run(struct Player *player, struct GameTime *clock,
         struct Entity *entity = entity_at(floor.entities, floor.count, x, y);
         if (entity != NULL) {
             char event[LINE_SIZE];
-            interact(player, entity, item_names, event);
+            interact(player, entity, map->depth, item_names, event);
             puts(event);
         } else if (map->cells[y][x] == TILE_DOWN) {
             descend(&floor, player, clock);
@@ -176,7 +174,7 @@ void adventure_run(struct Player *player, struct GameTime *clock,
                 slide = direction;
             }
         }
-        if (player->stamina == 0 || time_until_night(clock) == 0) {
+        if (player->hp == 0 || player->stamina == 0 || time_until_night(clock) == 0) {
             rescue(player, clock);
             break;
         }

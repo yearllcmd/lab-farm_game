@@ -25,5 +25,7 @@ int entity_mine(struct Player *player, struct Entity *entity,
                 const char item_name[], char event[LINE_SIZE]);
 void entity_collect_healing(struct Player *player, struct Entity *entity,
                             char event[LINE_SIZE]);
+int entity_fight(struct Player *player, struct Entity *monster, int depth,
+                 const char trophy_name[], char event[LINE_SIZE]);
 
 #endif
