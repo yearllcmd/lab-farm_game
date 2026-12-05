@@ -1,4 +1,6 @@
 #include "utils.h"
+#include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +22,7 @@
 // читает строку с клавиатуры, возвращает 0 если строка слишком длинная
 int try_read_line(char line[], int size)
 {
+    fflush(stdout);
 #ifdef _WIN32
     // в консоли Windows читаем через ReadConsoleW, иначе русские буквы ломаются
     HANDLE console = GetStdHandle(STD_INPUT_HANDLE);
@@ -27,14 +30,14 @@ int try_read_line(char line[], int size)
     if (GetConsoleMode(console, &mode)) {
         wchar_t wide[LINE_SIZE];
         DWORD count;
-        if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL)) {
+        if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL) || count == 0) {
             return -1;
         }
         wide[count] = L'\0';
         // нет Enter - строка не влезла, дочитываем остаток
         if (wcschr(wide, L'\n') == NULL) {
             do {
-                if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL)) {
+                if (!ReadConsoleW(console, wide, LINE_SIZE - 1, &count, NULL) || count == 0) {
                     return -1;
                 }
                 wide[count] = L'\0';
@@ -45,60 +48,60 @@ int try_read_line(char line[], int size)
         return WideCharToMultiByte(CP_UTF8, 0, wide, -1, line, size, NULL, NULL) != 0;
     }
 #endif
-    if (fgets(line, size, stdin) == NULL) {
+    char buffer[LINE_SIZE];
+    if (fgets(buffer, sizeof buffer, stdin) == NULL) {
         return -1;
     }
     // нет Enter - строка не влезла, дочитываем остаток
-    if (strchr(line, '\n') == NULL && !feof(stdin)) {
+    if (strchr(buffer, '\n') == NULL && !feof(stdin)) {
         int c;
         while ((c = getchar()) != '\n' && c != EOF) {
         }
         return 0;
     }
-    line[strcspn(line, "\r\n")] = '\0';
+    buffer[strcspn(buffer, "\r\n")] = '\0';
+    if (strlen(buffer) >= (size_t)size) {
+        return 0;
+    }
+    strcpy(line, buffer);
     return 1;
 }
 
-int read_line(char line[], int size)
-{
-    int status = try_read_line(line, size);
-    if (status < 0) {
-        exit(0);
-    }
-    return status;
-}
-
-// ввод числа с защитой от дурака
+// Возвращаем -1 при конце ввода. Все диапазоны меню начинаются с 0 или 1.
 int read_number(int min, int max)
 {
     char line[LINE_SIZE];
-    int number;
-    char extra;
-
-    // повторяем, пока не введут одно число из диапазона
-    while (!read_line(line, LINE_SIZE) || sscanf(line, "%d %c", &number, &extra) != 1
-           || number < min || number > max) {
+    int status;
+    while ((status = try_read_line(line, LINE_SIZE)) >= 0) {
+        if (status > 0) {
+            char *end;
+            errno = 0;
+            long number = strtol(line, &end, 10);
+            if (end != line) {
+                while (isspace((unsigned char)*end)) {
+                    end++;
+                }
+                if (*end == '\0' && errno != ERANGE && number >= min && number <= max) {
+                    return (int)number;
+                }
+            }
+        }
         printf("Ошибка! Введите число от %d до %d: ", min, max);
     }
-    return number;
+    return -1;
 }
 
-// имя фермера: не пустое и не длиннее MAX_FARMER_NAME
-void ask_farmer_name(char name[])
+int read_text(char text[], int size, const char prompt[])
 {
-    printf("Как зовут фермера? ");
-    while (!read_line(name, MAX_FARMER_NAME + 1) || strlen(name) == 0) {
-        printf("Ошибка! Имя от 1 до %d символов: ", MAX_FARMER_NAME);
+    printf("%s", prompt);
+    int status;
+    while ((status = try_read_line(text, size)) >= 0) {
+        if (status > 0 && text[strspn(text, " \t")] != '\0') {
+            return 1;
+        }
+        printf("Введите непустую строку длиной до %d байт: ", size - 1);
     }
-}
-
-// слово для поиска, не пустое
-static void ask_search_word(char word[])
-{
-    printf("Слово для поиска: ");
-    while (!read_line(word, SEARCH_SIZE) || strlen(word) == 0) {
-        printf("Ошибка! Слово от 1 до %d символов: ", SEARCH_SIZE - 1);
-    }
+    return 0;
 }
 
 int ask_work_hours(void)
@@ -287,6 +290,11 @@ void menu_search_encyclopedia(void)
         printf("Ошибка: файл %s не найден\n", INPUT_FILE);
         return;
     }
+    char word[SEARCH_SIZE];
+    if (!read_text(word, SEARCH_SIZE, "Слово для поиска: ")) {
+        fclose(input);
+        return;
+    }
     FILE *output = fopen(OUTPUT_FILE, "w"); // "w" - перезаписать файл
     if (output == NULL) {
         printf("Ошибка: не удалось создать %s\n", OUTPUT_FILE);
@@ -294,8 +302,6 @@ void menu_search_encyclopedia(void)
         return;
     }
 
-    char word[SEARCH_SIZE];
-    ask_search_word(word);
     wchar_t wide_word[SEARCH_SIZE];
     to_wide(word, wide_word, SEARCH_SIZE);
 

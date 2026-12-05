@@ -13,9 +13,8 @@
 #define MAX_FARMER_NAME 32
 
 int try_read_line(char line[], int size);
-int read_line(char line[], int size);
 int read_number(int min, int max);
-void ask_farmer_name(char name[]);
+int read_text(char text[], int size, const char prompt[]);
 int ask_work_hours(void);
 int load_items(char names[][MAX_NAME_LEN], const char filename[]);
 int day_after_work(int day, int hour, int hours);
