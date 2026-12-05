@@ -14,6 +14,8 @@
 #define WOOD_ID 1
 #define STONE_ID 2
 #define TROPHY_ID 6
+#define HEAL_HP 15
+#define HEAL_STAMINA 10
 
 static int scale_stat(int base, int depth)
 {
@@ -124,4 +126,34 @@ void entities_destroy(struct Entity entities[])
         printf("Память массива сущностей по адресу %p освобождена\n", (void *)entities);
         free(entities);
     }
+}
+
+int entity_mine(struct Player *player, struct Entity *entity,
+                const char item_name[], char event[LINE_SIZE])
+{
+    entity->hp -= player->attack;
+    if (entity->hp > 0) {
+        snprintf(event, LINE_SIZE, "%s: урон %d, осталось прочности %d.",
+                 item_name, player->attack, entity->hp);
+        return 0;
+    }
+
+    entity->is_alive = 0;
+    int stored = player_store_item(player, entity->drop_item_id);
+    snprintf(event, LINE_SIZE, "%s: урон %d. %s", item_name, player->attack,
+             stored ? "Ресурс положен в рюкзак." : "Рюкзак полон!");
+    return 1;
+}
+
+void entity_collect_healing(struct Player *player, struct Entity *entity,
+                            char event[LINE_SIZE])
+{
+    int old_hp = player->hp;
+    int old_stamina = player->stamina;
+    player_recover(player, HEAL_HP, HEAL_STAMINA);
+    player->x = entity->x;
+    player->y = entity->y;
+    entity->is_alive = 0;
+    snprintf(event, LINE_SIZE, "Лечебный куст: +%d HP, +%d выносливости.",
+             player->hp - old_hp, player->stamina - old_stamina);
 }

@@ -169,7 +169,7 @@ int main(void)
             menu_search_encyclopedia();
             break;
         case MENU_ADVENTURE:
-            adventure_run(player, &clock);
+            adventure_run(player, &clock, item_names);
             break;
         case MENU_EQUIPMENT:
             menu_equipment(player);

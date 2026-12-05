@@ -7,6 +7,8 @@
 #define NOT_FOUND -1
 #define BASE_HP 100
 #define BASE_STAMINA 50
+#define BASE_ATTACK 5
+#define BASE_DEFENSE 2
 
 struct Player *player_create(const char name[])
 {
@@ -18,6 +20,8 @@ struct Player *player_create(const char name[])
     snprintf(player->name, sizeof player->name, "%s", name);
     player->max_hp = player->hp = BASE_HP;
     player->max_stamina = player->stamina = BASE_STAMINA;
+    player->attack = BASE_ATTACK;
+    player->defense = BASE_DEFENSE;
     const int starting_items[INVENTORY_SIZE] = {1, 7, 3, 7, 2, 9, 7, 0, 8, 9};
     memcpy(player->inventory, starting_items, sizeof starting_items);
     return player;
@@ -40,6 +44,29 @@ void player_restore(struct Player *player)
 void player_spend_stamina(struct Player *player, int amount)
 {
     player->stamina = player->stamina >= amount ? player->stamina - amount : 0;
+}
+
+int player_store_item(struct Player *player, int id)
+{
+    for (int i = 0; i < INVENTORY_SIZE; i++) {
+        if (player->inventory[i] == EMPTY) {
+            player->inventory[i] = id;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void player_recover(struct Player *player, int hp, int stamina)
+{
+    player->hp += hp;
+    player->stamina += stamina;
+    if (player->hp > player->max_hp) {
+        player->hp = player->max_hp;
+    }
+    if (player->stamina > player->max_stamina) {
+        player->stamina = player->max_stamina;
+    }
 }
 
 static void update_max_stats(struct Player *player)
@@ -171,6 +198,7 @@ void player_print(const struct Player *player, int day, int hour,
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
     print_time(day, hour);
+    printf("Атака: %d | Защита: %d\n", player->attack, player->defense);
     print_inventory(player->inventory, names);
     print_equipment(player);
 }

@@ -3,6 +3,7 @@
 
 #include "player.h"
 
-void adventure_run(struct Player *player, struct GameTime *clock);
+void adventure_run(struct Player *player, struct GameTime *clock,
+                   char item_names[][MAX_NAME_LEN]);
 
 #endif

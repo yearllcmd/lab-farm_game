@@ -22,6 +22,7 @@ struct Player {
     int hp, max_hp;
     int stamina, max_stamina;
     int gold;
+    int attack, defense;
     int x, y;
     int inventory[INVENTORY_SIZE];
     struct Equipment equipment[EQUIP_COUNT];
@@ -31,6 +32,8 @@ struct Player *player_create(const char name[]);
 void player_destroy(struct Player *player);
 void player_restore(struct Player *player);
 void player_spend_stamina(struct Player *player, int amount);
+int player_store_item(struct Player *player, int id);
+void player_recover(struct Player *player, int hp, int stamina);
 void player_set_equipment(struct Player *player, const struct Equipment *item);
 void menu_equipment(struct Player *player);
 void player_print(const struct Player *player, int day, int hour,

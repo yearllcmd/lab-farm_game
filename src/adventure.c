@@ -4,6 +4,7 @@
 
 #define FIRST_FLOOR 1
 #define STEP_COST 1
+#define ACTION_COST 2
 #define FLOOR_COST 5
 #define FLOOR_REWARD 10
 
@@ -96,7 +97,27 @@ static enum Direction read_direction(enum Direction slide, int *end_of_input)
     return status > 0 ? parse_direction(line) : DIR_NONE;
 }
 
-void adventure_run(struct Player *player, struct GameTime *clock)
+static void interact(struct Player *player, struct Entity *entity,
+                     char item_names[][MAX_NAME_LEN], char event[LINE_SIZE])
+{
+    if (entity->type == ENT_MONSTER) {
+        snprintf(event, LINE_SIZE, "На пути монстр.");
+        return;
+    }
+    player_spend_stamina(player, ACTION_COST);
+    if (player->stamina == 0) {
+        snprintf(event, LINE_SIZE, "Фермеру не хватило сил на действие.");
+        return;
+    }
+    if (entity->type == ENT_HEAL) {
+        entity_collect_healing(player, entity, event);
+    } else {
+        entity_mine(player, entity, item_names[entity->drop_item_id], event);
+    }
+}
+
+void adventure_run(struct Player *player, struct GameTime *clock,
+                   char item_names[][MAX_NAME_LEN])
 {
     if (player->stamina == 0 || time_until_night(clock) == 0) {
         puts("Сначала отдохните. Сейчас нельзя отправиться в поход.");
@@ -136,11 +157,16 @@ void adventure_run(struct Player *player, struct GameTime *clock)
         int y = player->y;
         map_target(direction, &x, &y);
         slide = DIR_NONE;
-        if (!map_can_enter(map, x, y) || entity_at(floor.entities, floor.count, x, y) != NULL) {
+        if (!map_can_enter(map, x, y)) {
             puts("На пути препятствие.");
             continue;
         }
-        if (map->cells[y][x] == TILE_DOWN) {
+        struct Entity *entity = entity_at(floor.entities, floor.count, x, y);
+        if (entity != NULL) {
+            char event[LINE_SIZE];
+            interact(player, entity, item_names, event);
+            puts(event);
+        } else if (map->cells[y][x] == TILE_DOWN) {
             descend(&floor, player, clock);
         } else {
             player->x = x;
