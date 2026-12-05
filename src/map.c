@@ -10,7 +10,7 @@
 #define ICE_CHANCE 12
 #define PERCENT 100
 
-int map_allocate(struct Map *map, int width, int height)
+static int map_allocate(struct Map *map, int width, int height)
 {
     map->cells = malloc((size_t)height * sizeof *map->cells);
     if (map->cells == NULL) {
@@ -100,6 +100,13 @@ int map_generate(struct Map *map, int depth)
         for (int x = 0; x < width; x++) {
             if (x == 0 || y == 0 || x == width - 1 || y == height - 1) {
                 map->cells[y][x] = TILE_WALL;
+            } else if (x == map->start_x - 1 && y == map->start_y) {
+                map->cells[y][x] = TILE_UP;
+            } else if (x == width - 2 && y == height - 2) {
+                map->cells[y][x] = TILE_DOWN;
+            } else if (x == map->start_x && y == map->start_y + 1) {
+                // Эта льдина доступна сразу со старта на любом этаже.
+                map->cells[y][x] = TILE_ICE;
             } else if (y != map->start_y && x != width - 2 && rand() % PERCENT < chance) {
                 map->cells[y][x] = rand() % 2 == 0 ? TILE_TREE : TILE_ROCK;
             } else if (y != map->start_y && x != width - 2 && rand() % PERCENT < ICE_CHANCE) {
@@ -111,10 +118,6 @@ int map_generate(struct Map *map, int depth)
         }
     }
 
-    map->cells[map->start_y][map->start_x - 1] = TILE_UP;
-    // Оставляем хотя бы одну льдину, до которой можно дойти со старта.
-    map->cells[map->start_y + 1][map->start_x] = TILE_ICE;
-    map->cells[height - 2][width - 2] = TILE_DOWN;
     return 1;
 }
 

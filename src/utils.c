@@ -147,11 +147,15 @@ int load_items(char names[][MAX_NAME_LEN], const char filename[])
     char line[LINE_SIZE];
     int loaded = 0;
     while (read_file_line(file, line, LINE_SIZE)) {
-        int id, pos;
-        // id, потом пробелы, pos - где начинается название
-        if (sscanf(line, "%d %n", &id, &pos) == 1 && id >= 0 && id < MAX_ITEMS
-            && strlen(line + pos) > 0 && strlen(line + pos) < MAX_NAME_LEN) {
-            strcpy(names[id], line + pos);
+        char *name;
+        errno = 0;
+        long id = strtol(line, &name, 10);
+        if (name == line || errno == ERANGE || id < 0 || id >= MAX_ITEMS) {
+            continue;
+        }
+        name += strspn(name, " \t");
+        if (*name != '\0' && strlen(name) < MAX_NAME_LEN) {
+            strcpy(names[id], name);
             loaded++;
         }
     }

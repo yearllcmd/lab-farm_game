@@ -2,7 +2,7 @@
 
 - **ФИО:** Чудаков Константин Иванович
 - **Группа:** МИБ 601-О-02
-- **Последняя выполненная лабораторная работа:** №5
+- **Последняя выполненная лабораторная работа:** №6
 
 ### Лабораторная работа №2 — вариант 5
 
@@ -26,6 +26,12 @@
 
 [Объяснение и пример для лабораторной №5](src/lab-05.md)
 
+### Лабораторная работа №6 — вариант 1
+
+**Критический удар и уклонение.** У игрока и сущностей есть процентные шансы `crit_chance` и `dodge_chance`. В бою и при добыче каждый удар сначала проверяет уклонение цели (у ресурсов шанс 0%), затем критическое попадание. Крит удваивает урон. Криты и промахи видны в строке последнего события.
+
+[Объяснение и пример для лабораторной №6](src/lab-06.md)
+
 ### Запуск
 
 Команды выполняются из корня репозитория, где лежат `items.txt` и `input.txt`.
@@ -36,3 +42,14 @@ gcc -std=c17 -Wall -Wextra -Wpedantic src/*.c -o farm.exe
 ```
 
 Сначала создай фермера в пункте **1**. Его характеристики и инвентарь можно посмотреть в пункте **2**.
+
+### Проверки
+
+```sh
+gcc -std=c17 -Wall -Wextra -Wpedantic -Werror src/tests/map_test.c src/map.c -o map-test.exe
+gcc -std=c17 -Wall -Wextra -Wpedantic -Werror src/tests/player_test.c src/player.c src/utils.c -o player-test.exe
+gcc -std=c17 -Wall -Wextra -Wpedantic -Werror src/tests/entity_test.c src/entity.c src/map.c src/player.c src/utils.c -o entity-test.exe
+./map-test.exe
+./player-test.exe
+./entity-test.exe
+```

@@ -23,7 +23,6 @@ struct Map {
     int start_x, start_y;
 };
 
-int map_allocate(struct Map *map, int width, int height);
 void map_clear(struct Map *map);
 int map_generate(struct Map *map, int depth);
 struct Map *map_create(int depth);
