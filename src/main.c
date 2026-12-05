@@ -27,6 +27,7 @@ enum Menu {
     MENU_DIARY,
     MENU_ENCYCLOPEDIA,
     MENU_ADVENTURE,
+    MENU_EQUIPMENT,
     MENU_COUNT // сколько всего пунктов
 };
 
@@ -49,7 +50,8 @@ static void print_menu(const struct Player *player)
            "[7] Поиск предмета в рюкзаке по названию\n"
            "[8] Записать состояние в дневник фермера\n"
            "[9] Расшифровать старые записи (поиск по энциклопедии)\n"
-           "[10] Отправиться в приключение\n");
+           "[10] Отправиться в приключение\n"
+           "[11] Управление снаряжением\n");
 }
 
 static void menu_create_player(struct Player **player)
@@ -168,6 +170,9 @@ int main(void)
             break;
         case MENU_ADVENTURE:
             adventure_run(player, &clock);
+            break;
+        case MENU_EQUIPMENT:
+            menu_equipment(player);
             break;
         // на всякий случай
         default:

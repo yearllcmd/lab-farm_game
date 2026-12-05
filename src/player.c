@@ -42,6 +42,71 @@ void player_spend_stamina(struct Player *player, int amount)
     player->stamina = player->stamina >= amount ? player->stamina - amount : 0;
 }
 
+static void update_max_stats(struct Player *player)
+{
+    // Считаем от базы, чтобы бонусы не копились при повторном надевании.
+    player->max_hp = BASE_HP;
+    player->max_stamina = BASE_STAMINA;
+    for (int i = 0; i < EQUIP_COUNT; i++) {
+        player->max_hp += player->equipment[i].hp_bonus;
+        player->max_stamina += player->equipment[i].stamina_bonus;
+    }
+    if (player->hp > player->max_hp) {
+        player->hp = player->max_hp;
+    }
+    if (player->stamina > player->max_stamina) {
+        player->stamina = player->max_stamina;
+    }
+}
+
+void player_set_equipment(struct Player *player, const struct Equipment *item)
+{
+    player->equipment[item->slot] = *item;
+    update_max_stats(player);
+}
+
+static void print_equipment(const struct Player *player)
+{
+    const char *const slots[EQUIP_COUNT] = {"Голова", "Тело", "Обувь"};
+    for (int i = 0; i < EQUIP_COUNT; i++) {
+        const char *name = player->equipment[i].name;
+        printf("%s: %s\n", slots[i], name == NULL ? "пусто" : name);
+    }
+}
+
+void menu_equipment(struct Player *player)
+{
+    const struct Equipment available[EQUIP_COUNT] = {
+        {"Шляпа фермера", EQUIP_HEAD, 10, 0},
+        {"Рабочая куртка", EQUIP_BODY, 20, 0},
+        {"Походные ботинки", EQUIP_FEET, 0, 15}
+    };
+
+    for (;;) {
+        print_equipment(player);
+        puts("[0] Назад");
+        for (int i = 0; i < EQUIP_COUNT; i++) {
+            const struct Equipment *item = &available[i];
+            const char *action = player->equipment[i].name == NULL ? "Надеть" : "Снять";
+            printf("[%d] %s: %s (+%d HP, +%d выносливости)\n", i + 1, action,
+                   item->name, item->hp_bonus, item->stamina_bonus);
+        }
+        int choice = read_number(0, EQUIP_COUNT);
+        if (choice <= 0) {
+            return;
+        }
+        const struct Equipment *item = &available[choice - 1];
+        if (player->equipment[item->slot].name == NULL) {
+            player_set_equipment(player, item);
+        } else {
+            const struct Equipment empty = {.slot = item->slot};
+            player_set_equipment(player, &empty);
+        }
+        printf("HP: %d/%d | Выносливость: %d/%d\n",
+               player->hp, player->max_hp, player->stamina, player->max_stamina);
+    }
+}
+
 static int ask_slot(void)
 {
     printf("Номер слота (0-%d): ", INVENTORY_SIZE - 1);
@@ -107,6 +172,7 @@ void player_print(const struct Player *player, int day, int hour,
            player->hp, player->max_hp, player->stamina, player->max_stamina, player->gold);
     print_time(day, hour);
     print_inventory(player->inventory, names);
+    print_equipment(player);
 }
 
 // сводка для дневника, out - экран (stdout) или файл
