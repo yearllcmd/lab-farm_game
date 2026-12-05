@@ -7,6 +7,7 @@
 #define MAX_MAP_SIZE 30
 #define MIN_OBSTACLE_CHANCE 15
 #define MAX_OBSTACLE_CHANCE 30
+#define ICE_CHANCE 12
 #define PERCENT 100
 
 int map_allocate(struct Map *map, int width, int height)
@@ -111,6 +112,8 @@ int map_generate(struct Map *map, int depth)
                 map->cells[y][x] = TILE_WALL;
             } else if (y != map->start_y && x != width - 2 && rand() % PERCENT < chance) {
                 map->cells[y][x] = rand() % 2 == 0 ? TILE_TREE : TILE_ROCK;
+            } else if (y != map->start_y && x != width - 2 && rand() % PERCENT < ICE_CHANCE) {
+                map->cells[y][x] = TILE_ICE;
             } else {
                 // Верхний проход и правый столбец всегда ведут к лестницам.
                 map->cells[y][x] = TILE_FLOOR;
@@ -119,6 +122,8 @@ int map_generate(struct Map *map, int depth)
     }
 
     map->cells[map->start_y][map->start_x - 1] = TILE_UP;
+    // Оставляем хотя бы одну льдину, до которой можно дойти со старта.
+    map->cells[map->start_y + 1][map->start_x] = TILE_ICE;
     map->cells[height - 2][width - 2] = TILE_DOWN;
     return 1;
 }

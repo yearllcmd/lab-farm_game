@@ -6,6 +6,7 @@ enum Tile {
     TILE_FLOOR = '.',
     TILE_TREE = 'T',
     TILE_ROCK = 'R',
+    TILE_ICE = '~',
     TILE_UP = 'U',
     TILE_DOWN = 'D'
 };

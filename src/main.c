@@ -569,17 +569,23 @@ static void menu_adventure(void)
     }
     int x = map.start_x;
     int y = map.start_y;
+    enum Direction slide = DIR_NONE;
 
     for (;;) {
         printf("\nПодземелье, этаж %d\n", map.depth);
         map_print(&map, x, y);
-        printf("W/A/S/D — шаг, Q — домой с лестницы U: ");
-        char line[LINE_SIZE];
-        int status = try_read_line(line, LINE_SIZE);
-        if (status < 0) {
-            break;
+        enum Direction direction = slide;
+        if (slide == DIR_NONE) {
+            printf("W/A/S/D — шаг, Q — домой с лестницы U: ");
+            char line[LINE_SIZE];
+            int status = try_read_line(line, LINE_SIZE);
+            if (status < 0) {
+                break;
+            }
+            direction = status ? parse_direction(line) : DIR_NONE;
+        } else {
+            puts("Лёд! Фермер скользит дальше.");
         }
-        enum Direction direction = status ? parse_direction(line) : DIR_NONE;
 
         if (direction == DIR_QUIT) {
             if (map.cells[y][x] == TILE_UP) {
@@ -599,9 +605,11 @@ static void menu_adventure(void)
         map_target(direction, &new_x, &new_y);
         if (!map_can_enter(&map, new_x, new_y)) {
             puts("На пути препятствие.");
+            slide = DIR_NONE;
             continue;
         }
         if (map.cells[new_y][new_x] == TILE_DOWN) {
+            slide = DIR_NONE;
             struct Map next = {0};
             if (!map_generate(&next, map.depth + 1)) {
                 puts("Не удалось создать новый этаж.");
@@ -614,6 +622,8 @@ static void menu_adventure(void)
         } else {
             x = new_x;
             y = new_y;
+            // На льду запоминаем направление, на обычной клетке сбрасываем.
+            slide = map.cells[y][x] == TILE_ICE ? direction : DIR_NONE;
         }
     }
     map_clear(&map);
