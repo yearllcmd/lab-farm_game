@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <locale.h>
 #include <time.h>
-#include "adventure.h"
+#include "map.h"
 #include "player.h"
 #include "utils.h"
 

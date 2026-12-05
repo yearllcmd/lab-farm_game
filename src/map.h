@@ -1,6 +1,10 @@
 #ifndef MAP_H
 #define MAP_H
 
+#include "utils.h"
+
+struct Player;
+
 enum Tile {
     TILE_WALL = '#',
     TILE_FLOOR = '.',
@@ -11,10 +15,6 @@ enum Tile {
     TILE_DOWN = 'D'
 };
 
-enum Direction {
-    DIR_NONE, DIR_UP, DIR_LEFT, DIR_DOWN, DIR_RIGHT, DIR_QUIT
-};
-
 struct Map {
     char **cells;
     int width;
@@ -23,12 +23,7 @@ struct Map {
     int start_x, start_y;
 };
 
-void map_clear(struct Map *map);
-int map_generate(struct Map *map, int depth);
-struct Map *map_create(int depth);
-void map_destroy(struct Map *map);
-enum Direction parse_direction(const char line[]);
-void map_target(enum Direction direction, int *x, int *y);
-int map_can_enter(const struct Map *map, int x, int y);
+void adventure_run(struct Player *player, struct GameTime *clock,
+                   char item_names[][MAX_NAME_LEN]);
 
 #endif
