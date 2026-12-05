@@ -31,6 +31,5 @@ void map_destroy(struct Map *map);
 enum Direction parse_direction(const char line[]);
 void map_target(enum Direction direction, int *x, int *y);
 int map_can_enter(const struct Map *map, int x, int y);
-void map_print(const struct Map *map, int player_x, int player_y);
 
 #endif

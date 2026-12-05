@@ -1,5 +1,5 @@
 #include "adventure.h"
-#include "map.h"
+#include "entity.h"
 #include <stdio.h>
 
 #define FIRST_FLOOR 1
@@ -7,36 +7,70 @@
 #define FLOOR_COST 5
 #define FLOOR_REWARD 10
 
+struct Floor {
+    struct Map *map;
+    struct Entity *entities;
+    int count;
+};
+
+static void floor_destroy(struct Floor *floor)
+{
+    entities_destroy(floor->entities);
+    map_destroy(floor->map);
+}
+
+static int floor_create(struct Floor *floor, int depth)
+{
+    floor->map = map_create(depth);
+    if (floor->map == NULL) {
+        return 0;
+    }
+    floor->entities = entities_create(floor->map, &floor->count);
+    if (floor->entities == NULL) {
+        map_destroy(floor->map);
+        return 0;
+    }
+    return 1;
+}
+
 static void place_at_start(struct Player *player, const struct Map *map)
 {
     player->x = map->start_x;
     player->y = map->start_y;
 }
 
-static void print_adventure(const struct Map *map, const struct Player *player,
+static void print_adventure(const struct Floor *floor, const struct Player *player,
                             const struct GameTime *clock)
 {
     putchar('\n');
-    map_print(map, player->x, player->y);
+    const struct Map *map = floor->map;
+    for (int y = 0; y < map->height; y++) {
+        for (int x = 0; x < map->width; x++) {
+            struct Entity *entity = entity_at(floor->entities, floor->count, x, y);
+            char symbol = entity == NULL ? map->cells[y][x] : entity->symbol;
+            putchar(x == player->x && y == player->y ? '@' : symbol);
+        }
+        putchar('\n');
+    }
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | День %d, %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
            player->gold, map->depth, clock->day, clock->hour);
 }
 
-static void descend(struct Map **map, struct Player *player, struct GameTime *clock)
+static void descend(struct Floor *floor, struct Player *player, struct GameTime *clock)
 {
-    struct Map *next = map_create((*map)->depth + 1);
-    if (next == NULL) {
+    struct Floor next = {0};
+    if (!floor_create(&next, floor->map->depth + 1)) {
         puts("Не удалось создать новый этаж.");
         return;
     }
 
-    map_destroy(*map);
-    *map = next;
-    place_at_start(player, next);
+    floor_destroy(floor);
+    *floor = next;
+    place_at_start(player, floor->map);
     player_spend_stamina(player, FLOOR_COST);
     time_advance(clock, 1);
-    player->gold += FLOOR_REWARD * next->depth;
+    player->gold += FLOOR_REWARD * floor->map->depth;
 }
 
 static void rescue(struct Player *player, struct GameTime *clock)
@@ -69,17 +103,18 @@ void adventure_run(struct Player *player, struct GameTime *clock)
         return;
     }
 
-    struct Map *map = map_create(FIRST_FLOOR);
-    if (map == NULL) {
+    struct Floor floor = {0};
+    if (!floor_create(&floor, FIRST_FLOOR)) {
         puts("Не удалось создать карту.");
         return;
     }
-    place_at_start(player, map);
+    place_at_start(player, floor.map);
 
     enum Direction slide = DIR_NONE;
     int end_of_input = 0;
     for (;;) {
-        print_adventure(map, player, clock);
+        struct Map *map = floor.map;
+        print_adventure(&floor, player, clock);
         enum Direction direction = read_direction(slide, &end_of_input);
         if (end_of_input) {
             break;
@@ -101,12 +136,12 @@ void adventure_run(struct Player *player, struct GameTime *clock)
         int y = player->y;
         map_target(direction, &x, &y);
         slide = DIR_NONE;
-        if (!map_can_enter(map, x, y)) {
+        if (!map_can_enter(map, x, y) || entity_at(floor.entities, floor.count, x, y) != NULL) {
             puts("На пути препятствие.");
             continue;
         }
         if (map->cells[y][x] == TILE_DOWN) {
-            descend(&map, player, clock);
+            descend(&floor, player, clock);
         } else {
             player->x = x;
             player->y = y;
@@ -120,5 +155,5 @@ void adventure_run(struct Player *player, struct GameTime *clock)
             break;
         }
     }
-    map_destroy(map);
+    floor_destroy(&floor);
 }

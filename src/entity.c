@@ -1,0 +1,127 @@
+#include "entity.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+#define PERCENT 100
+#define GROWTH_PERCENT 20
+#define CELLS_PER_ENTITY 5
+#define FIRST_FLOOR 1
+#define TREE_HP 8
+#define ROCK_HP 12
+#define MONSTER_HP 16
+#define MONSTER_ATTACK 7
+#define MONSTER_DEFENSE 2
+#define WOOD_ID 1
+#define STONE_ID 2
+#define TROPHY_ID 6
+
+static int scale_stat(int base, int depth)
+{
+    return base + base * (depth - FIRST_FLOOR) * GROWTH_PERCENT / PERCENT;
+}
+
+static void init_entity(struct Entity *entity, enum EntityType type, int depth)
+{
+    entity->type = type;
+    entity->is_alive = 1;
+    switch (type) {
+    case ENT_TREE:
+        entity->symbol = TILE_TREE;
+        entity->hp = scale_stat(TREE_HP, depth);
+        entity->drop_item_id = WOOD_ID;
+        break;
+    case ENT_ROCK:
+        entity->symbol = TILE_ROCK;
+        entity->hp = scale_stat(ROCK_HP, depth);
+        entity->drop_item_id = STONE_ID;
+        break;
+    case ENT_HEAL:
+        entity->symbol = '+';
+        entity->hp = 1;
+        break;
+    case ENT_MONSTER:
+        entity->symbol = 'M';
+        entity->hp = scale_stat(MONSTER_HP, depth);
+        entity->attack = scale_stat(MONSTER_ATTACK, depth);
+        entity->defense = scale_stat(MONSTER_DEFENSE, depth);
+        entity->drop_item_id = TROPHY_ID;
+        break;
+    default:
+        break;
+    }
+    entity->max_hp = entity->hp;
+}
+
+static int collect_positions(struct Map *map, struct Entity entities[])
+{
+    int count = 0;
+    // Эти три места есть даже на карте 5x5. Оставляем их для объектов.
+    map->cells[2][1] = TILE_FLOOR;
+    map->cells[3][1] = TILE_FLOOR;
+    map->cells[3][2] = TILE_FLOOR;
+    for (int y = 2; y < map->height - 1; y++) {
+        for (int x = 1; x < map->width - 2; x++) {
+            char *tile = &map->cells[y][x];
+            if (*tile == TILE_TREE || *tile == TILE_ROCK) {
+                *tile = TILE_FLOOR;
+            }
+            if (*tile == TILE_FLOOR) {
+                entities[count].x = x;
+                entities[count].y = y;
+                count++;
+            }
+        }
+    }
+    return count;
+}
+
+struct Entity *entities_create(struct Map *map, int *count)
+{
+    *count = 0;
+    struct Entity *entities = calloc((size_t)map->width * (size_t)map->height, sizeof *entities);
+    if (entities == NULL) {
+        return NULL;
+    }
+
+    int positions = collect_positions(map, entities);
+    const enum EntityType first_types[] = {ENT_TREE, ENT_ROCK, ENT_MONSTER};
+    int first_count = (int)(sizeof first_types / sizeof first_types[0]);
+    int wanted = positions / CELLS_PER_ENTITY;
+    if (wanted < first_count) {
+        wanted = first_count;
+    }
+    for (int i = 0; i < wanted; i++) {
+        // Меняем местами кандидатов, чтобы два объекта не попали на одну клетку.
+        int j = i + rand() % (positions - i);
+        struct Entity temp = entities[i];
+        entities[i] = entities[j];
+        entities[j] = temp;
+        enum EntityType type = i < first_count ? first_types[i] : (enum EntityType)(rand() % ENT_TYPE_COUNT);
+        init_entity(&entities[i], type, map->depth);
+    }
+
+    // Одно лечение точно есть на каждом этаже, даже в самом маленьком.
+    entities[wanted].x = map->width - 2;
+    entities[wanted].y = 2 + rand() % (map->height - 4);
+    init_entity(&entities[wanted], ENT_HEAL, map->depth);
+    *count = wanted + 1;
+    return entities;
+}
+
+struct Entity *entity_at(struct Entity entities[], int count, int x, int y)
+{
+    for (int i = 0; i < count; i++) {
+        if (entities[i].is_alive && entities[i].x == x && entities[i].y == y) {
+            return &entities[i];
+        }
+    }
+    return NULL;
+}
+
+void entities_destroy(struct Entity entities[])
+{
+    if (entities != NULL) {
+        printf("Память массива сущностей по адресу %p освобождена\n", (void *)entities);
+        free(entities);
+    }
+}

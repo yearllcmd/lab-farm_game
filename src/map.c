@@ -67,16 +67,6 @@ int map_can_enter(const struct Map *map, int x, int y)
     return tile != TILE_WALL && tile != TILE_TREE && tile != TILE_ROCK;
 }
 
-void map_print(const struct Map *map, int player_x, int player_y)
-{
-    for (int y = 0; y < map->height; y++) {
-        for (int x = 0; x < map->width; x++) {
-            putchar(x == player_x && y == player_y ? '@' : map->cells[y][x]);
-        }
-        putchar('\n');
-    }
-}
-
 void map_clear(struct Map *map)
 {
     for (int y = 0; y < map->height; y++) {
