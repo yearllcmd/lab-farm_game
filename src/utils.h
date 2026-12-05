@@ -9,17 +9,22 @@
 #define START_DAY 1
 #define START_HOUR 8
 #define HOURS_IN_DAY 24
+#define NIGHT_HOUR 2
 #define LINE_SIZE 256
 #define MAX_FARMER_NAME 32
 
 int try_read_line(char line[], int size);
 int read_number(int min, int max);
 int read_text(char text[], int size, const char prompt[]);
-int ask_work_hours(void);
 int load_items(char names[][MAX_NAME_LEN], const char filename[]);
-int day_after_work(int day, int hour, int hours);
-int hour_after_work(int hour, int hours);
 void print_time(int day, int hour);
+struct GameTime {
+    int day, hour;
+};
+void time_advance(struct GameTime *clock, int hours);
+int time_until_night(const struct GameTime *clock);
+void time_sleep(struct GameTime *clock);
+void time_next_morning(struct GameTime *clock);
 void menu_search_encyclopedia(void);
 
 #endif

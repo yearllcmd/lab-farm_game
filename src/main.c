@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <locale.h>
 #include <time.h>
-#include "map.h"
+#include "adventure.h"
 #include "player.h"
 #include "utils.h"
 
@@ -19,7 +19,7 @@ enum Menu {
     MENU_EXIT,
     MENU_CREATE,
     MENU_CARD,
-    MENU_CLOCK,
+    MENU_DAY,
     MENU_PUT,
     MENU_DROP,
     MENU_CLEAN,
@@ -27,7 +27,6 @@ enum Menu {
     MENU_DIARY,
     MENU_ENCYCLOPEDIA,
     MENU_ADVENTURE,
-    MENU_WORK,
     MENU_COUNT // сколько всего пунктов
 };
 
@@ -43,15 +42,14 @@ static void print_menu(const struct Player *player)
     printf("[0] Выход\n"
            "[1] Создать / пересоздать персонажа\n"
            "[2] Карточка персонажа\n"
-           "[3] Посмотреть на часы\n"
+           "[3] Режим дня (часы, ожидание, сон)\n"
            "[4] Положить предмет в слот\n"
            "[5] Выбросить предмет\n"
            "[6] Очистка от мусора\n"
            "[7] Поиск предмета в рюкзаке по названию\n"
            "[8] Записать состояние в дневник фермера\n"
            "[9] Расшифровать старые записи (поиск по энциклопедии)\n"
-           "[10] Отправиться в приключение\n"
-           "[11] Промотать время (Поработать)\n");
+           "[10] Отправиться в приключение\n");
 }
 
 static void menu_create_player(struct Player **player)
@@ -77,75 +75,33 @@ static void menu_create_player(struct Player **player)
     printf("Привет, %s! Добро пожаловать на ферму.\n", next->name);
 }
 
-// главная функция, отсюда стартует программа
-// Поход продолжается, пока фермер не вернётся домой.
-static void menu_adventure(void)
+static void menu_day(struct Player *player, struct GameTime *clock)
 {
-    struct Map map = {0};
-    if (!map_generate(&map, 1)) {
-        puts("Не удалось создать карту.");
+    puts("[0] Назад\n[1] Посмотреть на часы\n[2] Ждать\n[3] Лечь спать");
+    int action = read_number(0, 3);
+    if (action == 2) {
+        int limit = time_until_night(clock);
+        if (limit == 0) {
+            puts("Уже 02:00. Пора спать.");
+            return;
+        }
+        printf("Сколько часов ждать (1-%d)? ", limit);
+        int hours = read_number(1, limit);
+        if (hours < 0) {
+            return;
+        }
+        time_advance(clock, hours);
+    } else if (action == 3) {
+        if (player == NULL) {
+            puts("Сначала создайте персонажа.");
+            return;
+        }
+        time_sleep(clock);
+        player_restore(player);
+    } else if (action != 1) {
         return;
     }
-    int x = map.start_x;
-    int y = map.start_y;
-    enum Direction slide = DIR_NONE;
-
-    for (;;) {
-        printf("\nПодземелье, этаж %d\n", map.depth);
-        map_print(&map, x, y);
-        enum Direction direction = slide;
-        if (slide == DIR_NONE) {
-            printf("W/A/S/D — шаг, Q — домой с лестницы U: ");
-            char line[LINE_SIZE];
-            int status = try_read_line(line, LINE_SIZE);
-            if (status < 0) {
-                break;
-            }
-            direction = status ? parse_direction(line) : DIR_NONE;
-        } else {
-            puts("Лёд! Фермер скользит дальше.");
-        }
-
-        if (direction == DIR_QUIT) {
-            if (map.cells[y][x] == TILE_UP) {
-                puts("Фермер вернулся домой.");
-                break;
-            }
-            puts("Чтобы уйти домой, встаньте на лестницу U.");
-            continue;
-        }
-        if (direction == DIR_NONE) {
-            puts("Введите одну клавишу: W, A, S, D или Q.");
-            continue;
-        }
-
-        int new_x = x;
-        int new_y = y;
-        map_target(direction, &new_x, &new_y);
-        if (!map_can_enter(&map, new_x, new_y)) {
-            puts("На пути препятствие.");
-            slide = DIR_NONE;
-            continue;
-        }
-        if (map.cells[new_y][new_x] == TILE_DOWN) {
-            slide = DIR_NONE;
-            struct Map next = {0};
-            if (!map_generate(&next, map.depth + 1)) {
-                puts("Не удалось создать новый этаж.");
-                continue;
-            }
-            map_clear(&map);
-            map = next;
-            x = map.start_x;
-            y = map.start_y;
-        } else {
-            x = new_x;
-            y = new_y;
-            // На льду запоминаем направление, на обычной клетке сбрасываем.
-            slide = map.cells[y][x] == TILE_ICE ? direction : DIR_NONE;
-        }
-    }
-    map_clear(&map);
+    print_time(clock->day, clock->hour);
 }
 
 int main(void)
@@ -168,8 +124,7 @@ int main(void)
     }
 
     // игровое время: день 1, 08:00
-    int current_day = START_DAY;
-    int current_hour = START_HOUR;
+    struct GameTime clock = {START_DAY, START_HOUR};
 
     struct Player *player = NULL;
     for (;;) {
@@ -178,7 +133,7 @@ int main(void)
         if (choice <= MENU_EXIT) {
             break;
         }
-        if (player == NULL && choice != MENU_CREATE && choice != MENU_CLOCK && choice != MENU_WORK) {
+        if (player == NULL && choice != MENU_CREATE && choice != MENU_DAY) {
             puts("Сначала создайте персонажа.");
             continue;
         }
@@ -188,20 +143,11 @@ int main(void)
             menu_create_player(&player);
             break;
         case MENU_CARD:
-            player_print(player, current_day, current_hour, item_names);
+            player_print(player, clock.day, clock.hour, item_names);
             break;
-        case MENU_CLOCK:
-            print_time(current_day, current_hour);
+        case MENU_DAY:
+            menu_day(player, &clock);
             break;
-        case MENU_WORK: {
-            int hours = ask_work_hours();
-            if (hours > 0) {
-                current_day = day_after_work(current_day, current_hour, hours);
-                current_hour = hour_after_work(current_hour, hours);
-                print_time(current_day, current_hour);
-            }
-            break;
-        }
         case MENU_PUT:
             menu_put_item(player->inventory, item_names);
             break;
@@ -215,13 +161,13 @@ int main(void)
             menu_search_item(player->inventory, item_names);
             break;
         case MENU_DIARY:
-            menu_write_diary(player->name, current_day, current_hour, player->inventory, item_names);
+            menu_write_diary(player->name, clock.day, clock.hour, player->inventory, item_names);
             break;
         case MENU_ENCYCLOPEDIA:
             menu_search_encyclopedia();
             break;
         case MENU_ADVENTURE:
-            menu_adventure();
+            adventure_run(player, &clock);
             break;
         // на всякий случай
         default:

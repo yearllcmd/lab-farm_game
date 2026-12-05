@@ -13,8 +13,6 @@
 
 #define INPUT_FILE "input.txt"
 #define OUTPUT_FILE "output.txt"
-#define MIN_WORK_HOURS 1
-#define MAX_WORK_HOURS 1000
 #define SEARCH_SIZE 64                    // размер поискового слова
 #define HIGHLIGHT_SIZE (LINE_SIZE * 3)    // строка со скобками: в худшем случае каждая буква станет [x]
 #define RESULT_SIZE (HIGHLIGHT_SIZE * 3)  // та же строка в UTF-8 (до 3 байт на букву)
@@ -104,12 +102,6 @@ int read_text(char text[], int size, const char prompt[])
     return 0;
 }
 
-int ask_work_hours(void)
-{
-    printf("Сколько часов работать? ");
-    return read_number(MIN_WORK_HOURS, MAX_WORK_HOURS);
-}
-
 // читает строку из файла без '\n', возвращает 0 когда файл кончился
 static int read_file_line(FILE *file, char line[], int size)
 {
@@ -196,15 +188,31 @@ static void from_wide(const wchar_t wide[], char text[], int size)
 }
 
 // день после работы (каждые 24 часа - новый день)
-int day_after_work(int day, int hour, int hours)
+void time_advance(struct GameTime *clock, int hours)
 {
-    return day + (hour + hours) / HOURS_IN_DAY;
+    int total = clock->hour + hours;
+    clock->day += total / HOURS_IN_DAY;
+    clock->hour = total % HOURS_IN_DAY;
 }
 
-// час после работы (остаток от суток)
-int hour_after_work(int hour, int hours)
+int time_until_night(const struct GameTime *clock)
 {
-    return (hour + hours) % HOURS_IN_DAY;
+    return (NIGHT_HOUR - clock->hour + HOURS_IN_DAY) % HOURS_IN_DAY;
+}
+
+void time_sleep(struct GameTime *clock)
+{
+    clock->day++;
+    clock->hour = START_HOUR;
+}
+
+// Если уже перевалило за полночь, утро будет в этот же день.
+void time_next_morning(struct GameTime *clock)
+{
+    if (clock->hour >= START_HOUR) {
+        clock->day++;
+    }
+    clock->hour = START_HOUR;
 }
 
 // меняет регистр буквы: п -> П, П -> п (русские буквы идут по алфавиту подряд)

@@ -26,6 +26,8 @@ struct Map {
 int map_allocate(struct Map *map, int width, int height);
 void map_clear(struct Map *map);
 int map_generate(struct Map *map, int depth);
+struct Map *map_create(int depth);
+void map_destroy(struct Map *map);
 enum Direction parse_direction(const char line[]);
 void map_target(enum Direction direction, int *x, int *y);
 int map_can_enter(const struct Map *map, int x, int y);

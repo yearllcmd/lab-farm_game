@@ -127,3 +127,22 @@ int map_generate(struct Map *map, int depth)
     map->cells[height - 2][width - 2] = TILE_DOWN;
     return 1;
 }
+
+struct Map *map_create(int depth)
+{
+    struct Map *map = calloc(1, sizeof *map);
+    if (map != NULL && !map_generate(map, depth)) {
+        free(map);
+        return NULL;
+    }
+    return map;
+}
+
+void map_destroy(struct Map *map)
+{
+    if (map != NULL) {
+        map_clear(map);
+        printf("Память структуры по адресу %p освобождена\n", (void *)map);
+        free(map);
+    }
+}

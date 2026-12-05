@@ -17,6 +17,8 @@ struct Player {
 
 struct Player *player_create(const char name[]);
 void player_destroy(struct Player *player);
+void player_restore(struct Player *player);
+void player_spend_stamina(struct Player *player, int amount);
 void player_print(const struct Player *player, int day, int hour,
                   char names[][MAX_NAME_LEN]);
 void menu_put_item(int inventory[], char names[][MAX_NAME_LEN]);

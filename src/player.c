@@ -31,6 +31,17 @@ void player_destroy(struct Player *player)
     }
 }
 
+void player_restore(struct Player *player)
+{
+    player->hp = player->max_hp;
+    player->stamina = player->max_stamina;
+}
+
+void player_spend_stamina(struct Player *player, int amount)
+{
+    player->stamina = player->stamina >= amount ? player->stamina - amount : 0;
+}
+
 static int ask_slot(void)
 {
     printf("Номер слота (0-%d): ", INVENTORY_SIZE - 1);
