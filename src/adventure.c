@@ -14,6 +14,18 @@ struct Floor {
     int count;
 };
 
+struct Expedition {
+    struct Floor floor;
+    enum Direction slide;
+    int resources;
+    int monsters;
+    char event[LINE_SIZE];
+};
+
+enum TurnResult {
+    KEEP_PLAYING, RETURN_HOME, FAINTED, INPUT_ENDED
+};
+
 static void floor_destroy(struct Floor *floor)
 {
     entities_destroy(floor->entities);
@@ -40,10 +52,12 @@ static void place_at_start(struct Player *player, const struct Map *map)
     player->y = map->start_y;
 }
 
-static void print_adventure(const struct Floor *floor, const struct Player *player,
+static void print_adventure(const struct Expedition *trip, const struct Player *player,
                             const struct GameTime *clock)
 {
+    clear_screen();
     putchar('\n');
+    const struct Floor *floor = &trip->floor;
     const struct Map *map = floor->map;
     for (int y = 0; y < map->height; y++) {
         for (int x = 0; x < map->width; x++) {
@@ -56,14 +70,14 @@ static void print_adventure(const struct Floor *floor, const struct Player *play
     printf("HP: %d/%d | Выносливость: %d/%d | Золото: %d | Этаж: %d | День %d, %02d:00\n",
            player->hp, player->max_hp, player->stamina, player->max_stamina,
            player->gold, map->depth, clock->day, clock->hour);
+    printf("Последнее событие: %s\n", trip->event);
 }
 
-static void descend(struct Floor *floor, struct Player *player, struct GameTime *clock)
+static int descend(struct Floor *floor, struct Player *player, struct GameTime *clock)
 {
     struct Floor next = {0};
     if (!floor_create(&next, floor->map->depth + 1)) {
-        puts("Не удалось создать новый этаж.");
-        return;
+        return 0;
     }
 
     floor_destroy(floor);
@@ -72,6 +86,7 @@ static void descend(struct Floor *floor, struct Player *player, struct GameTime 
     player_spend_stamina(player, FLOOR_COST);
     time_advance(clock, 1);
     player->gold += FLOOR_REWARD * floor->map->depth;
+    return 1;
 }
 
 static void rescue(struct Player *player, struct GameTime *clock)
@@ -86,7 +101,6 @@ static void rescue(struct Player *player, struct GameTime *clock)
 static enum Direction read_direction(enum Direction slide, int *end_of_input)
 {
     if (slide != DIR_NONE) {
-        puts("Лёд! Фермер скользит дальше.");
         return slide;
     }
 
@@ -97,9 +111,10 @@ static enum Direction read_direction(enum Direction slide, int *end_of_input)
     return status > 0 ? parse_direction(line) : DIR_NONE;
 }
 
-static void interact(struct Player *player, struct Entity *entity,
-                     int depth, char item_names[][MAX_NAME_LEN], char event[LINE_SIZE])
+static void interact(struct Expedition *trip, struct Player *player, struct Entity *entity,
+                     char item_names[][MAX_NAME_LEN])
 {
+    char *event = trip->event;
     player_spend_stamina(player, ACTION_COST);
     if (player->stamina == 0) {
         snprintf(event, LINE_SIZE, "Фермеру не хватило сил на действие.");
@@ -108,9 +123,89 @@ static void interact(struct Player *player, struct Entity *entity,
     if (entity->type == ENT_HEAL) {
         entity_collect_healing(player, entity, event);
     } else if (entity->type == ENT_MONSTER) {
-        entity_fight(player, entity, depth, item_names[entity->drop_item_id], event);
+        trip->monsters += entity_fight(player, entity, trip->floor.map->depth,
+                                      item_names[entity->drop_item_id], event);
     } else {
-        entity_mine(player, entity, item_names[entity->drop_item_id], event);
+        trip->resources += entity_mine(player, entity, item_names[entity->drop_item_id], event);
+    }
+}
+
+static enum TurnResult update_adventure(struct Expedition *trip, struct Player *player,
+                                        struct GameTime *clock, enum Direction direction,
+                                        char item_names[][MAX_NAME_LEN])
+{
+    struct Map *map = trip->floor.map;
+    if (direction == DIR_QUIT) {
+        if (map->cells[player->y][player->x] == TILE_UP) {
+            return RETURN_HOME;
+        }
+        snprintf(trip->event, sizeof trip->event, "Чтобы уйти домой, встаньте на лестницу U.");
+        return KEEP_PLAYING;
+    }
+    if (direction == DIR_NONE) {
+        snprintf(trip->event, sizeof trip->event, "Введите одну клавишу: W, A, S, D или Q.");
+        return KEEP_PLAYING;
+    }
+
+    int x = player->x;
+    int y = player->y;
+    map_target(direction, &x, &y);
+    int was_sliding = trip->slide != DIR_NONE;
+    trip->slide = DIR_NONE;
+    if (!map_can_enter(map, x, y)) {
+        snprintf(trip->event, sizeof trip->event, "%s",
+                 was_sliding ? "Скольжение остановилось у препятствия." : "На пути препятствие.");
+        return KEEP_PLAYING;
+    }
+
+    struct Entity *entity = entity_at(trip->floor.entities, trip->floor.count, x, y);
+    if (entity != NULL) {
+        interact(trip, player, entity, item_names);
+    } else if (map->cells[y][x] == TILE_DOWN) {
+        int moved = descend(&trip->floor, player, clock);
+        snprintf(trip->event, sizeof trip->event, "%s",
+                 moved ? "Фермер спустился на новый этаж." : "Не удалось создать новый этаж.");
+    } else {
+        player->x = x;
+        player->y = y;
+        player_spend_stamina(player, STEP_COST);
+        if (map->cells[y][x] == TILE_ICE) {
+            trip->slide = direction;
+        }
+        const char *event = "Фермер сделал шаг.";
+        if (trip->slide != DIR_NONE) {
+            event = "Лёд! Фермер скользит дальше.";
+        } else if (was_sliding) {
+            event = "Фермер выехал со льда.";
+        }
+        snprintf(trip->event, sizeof trip->event, "%s", event);
+    }
+
+    return player->hp == 0 || player->stamina == 0 || time_until_night(clock) == 0
+           ? FAINTED : KEEP_PLAYING;
+}
+
+static void write_trip(const struct Expedition *trip, const struct Player *player,
+                       const struct GameTime *clock, enum TurnResult result)
+{
+    FILE *diary = fopen(DIARY_FILE, "a");
+    if (diary == NULL) {
+        printf("Не удалось открыть %s.\n", DIARY_FILE);
+        return;
+    }
+    const char *reason = "Возвращение домой";
+    if (result == FAINTED) {
+        reason = "Обморок";
+    } else if (result == INPUT_ENDED) {
+        reason = "Ввод завершён";
+    }
+    int written = fprintf(diary, "Поход фермера %s. День %d, %02d:00, этаж %d. %s.\n"
+                          "Ресурсов добыто: %d. Монстров побеждено: %d.\n\n",
+                          player->name, clock->day, clock->hour, trip->floor.map->depth,
+                          reason, trip->resources, trip->monsters);
+    int closed = fclose(diary);
+    if (written < 0 || closed != 0) {
+        printf("Не удалось записать отчёт в %s.\n", DIARY_FILE);
     }
 }
 
@@ -122,62 +217,32 @@ void adventure_run(struct Player *player, struct GameTime *clock,
         return;
     }
 
-    struct Floor floor = {0};
-    if (!floor_create(&floor, FIRST_FLOOR)) {
+    struct Expedition trip = {0};
+    if (!floor_create(&trip.floor, FIRST_FLOOR)) {
         puts("Не удалось создать карту.");
         return;
     }
-    place_at_start(player, floor.map);
+    place_at_start(player, trip.floor.map);
+    snprintf(trip.event, sizeof trip.event, "Начало похода.");
+    print_adventure(&trip, player, clock);
 
-    enum Direction slide = DIR_NONE;
-    int end_of_input = 0;
-    for (;;) {
-        struct Map *map = floor.map;
-        print_adventure(&floor, player, clock);
-        enum Direction direction = read_direction(slide, &end_of_input);
-        if (end_of_input) {
-            break;
-        }
-        if (direction == DIR_QUIT) {
-            if (map->cells[player->y][player->x] == TILE_UP) {
-                puts("Фермер вернулся домой.");
-                break;
-            }
-            puts("Чтобы уйти домой, встаньте на лестницу U.");
-            continue;
-        }
-        if (direction == DIR_NONE) {
-            puts("Введите одну клавишу: W, A, S, D или Q.");
-            continue;
-        }
-
-        int x = player->x;
-        int y = player->y;
-        map_target(direction, &x, &y);
-        slide = DIR_NONE;
-        if (!map_can_enter(map, x, y)) {
-            puts("На пути препятствие.");
-            continue;
-        }
-        struct Entity *entity = entity_at(floor.entities, floor.count, x, y);
-        if (entity != NULL) {
-            char event[LINE_SIZE];
-            interact(player, entity, map->depth, item_names, event);
-            puts(event);
-        } else if (map->cells[y][x] == TILE_DOWN) {
-            descend(&floor, player, clock);
-        } else {
-            player->x = x;
-            player->y = y;
-            player_spend_stamina(player, STEP_COST);
-            if (map->cells[y][x] == TILE_ICE) {
-                slide = direction;
-            }
-        }
-        if (player->hp == 0 || player->stamina == 0 || time_until_night(clock) == 0) {
-            rescue(player, clock);
-            break;
+    enum TurnResult result = KEEP_PLAYING;
+    while (result == KEEP_PLAYING) {
+        // Сначала читаем команду, потом меняем состояние и рисуем результат.
+        int end_of_input = 0;
+        enum Direction direction = read_direction(trip.slide, &end_of_input);
+        result = end_of_input ? INPUT_ENDED
+                 : update_adventure(&trip, player, clock, direction, item_names);
+        if (result == KEEP_PLAYING || result == FAINTED) {
+            print_adventure(&trip, player, clock);
         }
     }
-    floor_destroy(&floor);
+
+    write_trip(&trip, player, clock, result);
+    floor_destroy(&trip.floor);
+    if (result == FAINTED) {
+        rescue(player, clock);
+    } else if (result == RETURN_HOME) {
+        puts("Фермер вернулся домой.");
+    }
 }

@@ -6,6 +6,7 @@
 #define MIN_ITEM_ID 1
 #define MAX_ITEM_ID (MAX_ITEMS - 1)
 #define ITEMS_FILE "items.txt"
+#define DIARY_FILE "diary.txt"
 #define START_DAY 1
 #define START_HOUR 8
 #define HOURS_IN_DAY 24
@@ -18,6 +19,7 @@ int read_number(int min, int max);
 int read_text(char text[], int size, const char prompt[]);
 int load_items(char names[][MAX_NAME_LEN], const char filename[]);
 void print_time(int day, int hour);
+void clear_screen(void);
 struct GameTime {
     int day, hour;
 };

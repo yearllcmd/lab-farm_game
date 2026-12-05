@@ -9,6 +9,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <unistd.h>
 #endif
 
 #define INPUT_FILE "input.txt"
@@ -272,6 +274,23 @@ static int highlight_word(const wchar_t line[], const wchar_t word[], wchar_t re
 void print_time(int day, int hour)
 {
     printf("Текущее время: День %d, %02d:00\n", day, hour);
+}
+
+void clear_screen(void)
+{
+#ifdef _WIN32
+    HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (!GetConsoleMode(console, &mode) ||
+        !SetConsoleMode(console, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+        return;
+    }
+#else
+    if (!isatty(STDOUT_FILENO)) {
+        return;
+    }
+#endif
+    printf("\033[2J\033[H");
 }
 
 // найденная статья с её номером, out - экран или файл

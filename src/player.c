@@ -3,7 +3,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define DIARY_FILE "diary.txt"
 #define NOT_FOUND -1
 #define BASE_HP 100
 #define BASE_STAMINA 50
